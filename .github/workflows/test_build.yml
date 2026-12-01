@@ -1,0 +1,133 @@
+name: Test build
+
+# Builds the all-in-one image and an Android app of a test branch, for trying
+# out changes before they are proposed upstream. Nothing is published to
+# Docker Hub or the stores.
+on:
+  push:
+    branches: ["test/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/kitchenowl
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Decide tags
+        run: |
+          echo "IMAGE=${IMAGE,,}" >> $GITHUB_ENV
+          echo "SHORT_SHA=${GITHUB_SHA::7}" >> $GITHUB_ENV
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: |
+            ${{ env.IMAGE }}:test
+            ${{ env.IMAGE }}:test-${{ env.SHORT_SHA }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # The image has to run on CPUs without x86-64-v2 (no SSE4.2, no POPCNT),
+      # which some prebuilt Python packages require
+      - name: Check that the image runs on old CPUs
+        run: |
+          sudo apt-get update -qq
+          # Newer Ubuntu releases ship the static emulators in qemu-user
+          sudo apt-get install -y -qq qemu-user-static || sudo apt-get install -y -qq qemu-user
+          QEMU=$(command -v qemu-x86_64-static || command -v qemu-x86_64)
+          # It runs inside the container, so it must not need libraries of the host
+          file -L "$QEMU" | grep -Eq "statically linked|static-pie" || { file -L "$QEMU"; exit 1; }
+          docker run --rm \
+            -v "$QEMU":/qemu:ro \
+            --entrypoint /qemu \
+            "$IMAGE:test" \
+            -cpu Conroe /opt/venv/bin/python -c \
+            "import numpy, scipy.linalg, sklearn, pandas; import app; print('ok, numpy', numpy.__version__)"
+
+      - name: Push
+        run: |
+          docker push "$IMAGE:test"
+          docker push "$IMAGE:test-$SHORT_SHA"
+
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v6
+        with:
+          distribution: "zulu"
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter config --no-analytics
+      - uses: actions/checkout@v7
+      - run: flutter packages get
+        working-directory: kitchenowl
+
+      # A fixed key that is only used for test builds, so that a newer test
+      # build can be installed over an older one. It is not a secret.
+      - name: Configure test keystore
+        run: |
+          echo "storeFile=test-keystore.jks" >> key.properties
+          echo "keyAlias=test" >> key.properties
+          echo "storePassword=kitchenowl-test" >> key.properties
+          echo "keyPassword=kitchenowl-test" >> key.properties
+        working-directory: kitchenowl/android
+
+      - name: Build APK
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //; s/+.*//')
+          flutter build apk --release --build-name "$VERSION-test.${GITHUB_SHA::7}"
+        working-directory: kitchenowl
+        env:
+          # Read by android/app/build.gradle.kts as the project property testBuild
+          ORG_GRADLE_PROJECT_testBuild: "true"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kitchenowl-test-apk
+          path: kitchenowl/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  # The app cannot be installed without a signature of Apple, this only makes
+  # sure that it still compiles
+  ios:
+    runs-on: macos-15-intel
+    steps:
+      # The default Xcode of the runner is too old for some plugins
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter config --no-analytics
+      - uses: actions/checkout@v7
+      - run: flutter packages get
+        working-directory: kitchenowl
+      - run: flutter build ios --release --no-codesign
+        working-directory: kitchenowl

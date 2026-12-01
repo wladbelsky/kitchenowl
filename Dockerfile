@@ -69,7 +69,12 @@ ENV UV_PROJECT_ENVIRONMENT="/opt/venv"
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY backend/pyproject.toml backend/uv.lock ./
-RUN uv python list --no-managed-python && uv sync --no-dev && find /opt/venv \( -type d -a -name test -o -name tests \) -o \( -type f -a -name '*.pyc' -o -name '*.pyo' \) -exec rm -rf '{}' \+
+# numpy wheels need x86-64-v2. Built from source without a CPU baseline it runs
+# on any x86-64 CPU and still picks faster code paths at runtime.
+RUN uv python list --no-managed-python \
+    && uv sync --no-dev --no-binary-package numpy \
+        --config-settings-package numpy:setup-args=-Dcpu-baseline=none \
+    && find /opt/venv \( -type d -a -name test -o -name tests \) -o \( -type f -a -name '*.pyc' -o -name '*.pyo' \) -exec rm -rf '{}' \+
 
 RUN python -c "import nltk; nltk.download('averaged_perceptron_tagger_eng', download_dir='/opt/venv/nltk_data')"
 
@@ -83,7 +88,7 @@ LABEL org.opencontainers.image.source="https://github.com/TomBursch/kitchenowl"
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
         libxml2 libpcre2-dev libre2-dev libexpat1 curl \
-        media-types libicu-dev gosu \
+        media-types libicu-dev gosu libopenblas0 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 1000 kitchenowl \
     && useradd -u 1000 -g kitchenowl -d /usr/src/kitchenowl -s /sbin/nologin kitchenowl

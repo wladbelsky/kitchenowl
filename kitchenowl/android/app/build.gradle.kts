@@ -29,6 +29,12 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Test builds are installed next to the app from the stores
+        val testBuild = project.hasProperty("testBuild")
+        if (testBuild) applicationIdSuffix = ".test"
+        manifestPlaceholders["appLabel"] =
+            if (testBuild) "KitchenOwl Test" else "KitchenOwl"
         
         resourceConfigurations += listOf(
             "en", "ar", "be", "bg", "br", "ca", "ca_valencia", "cs", "da", "de",
