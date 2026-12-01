@@ -12,6 +12,7 @@ import 'package:kitchenowl/config.dart';
 import 'package:kitchenowl/cubits/auth_cubit.dart';
 import 'package:kitchenowl/cubits/server_info_cubit.dart';
 import 'package:kitchenowl/cubits/settings_cubit.dart';
+import 'package:kitchenowl/helpers/pending_oauth_request.dart';
 import 'package:kitchenowl/kitchenowl.dart';
 import 'package:kitchenowl/router.dart';
 import 'package:kitchenowl/services/api/api_service.dart';
@@ -202,12 +203,20 @@ class _AppState extends State<App> with WidgetsBindingObserver {
                   (initialLocation == null ||
                       !publicRoutes.any(
                           (path) => initialLocation!.path.startsWith(path)))) {
+                if (initialLocation?.path == PendingOAuthRequest.path) {
+                  PendingOAuthRequest.save(initialLocation!);
+                }
                 return router.go("/signin");
               }
               if (state is Unreachable) return router.go("/unreachable");
               if (state is Unsupported) return router.go("/unsupported");
               if (state is Loading) return router.go("/");
               if (state is Authenticated) {
+                final oauthRequest = PendingOAuthRequest.take();
+                if (oauthRequest != null) {
+                  initialLocation = Uri(path: "/");
+                  return router.go(oauthRequest);
+                }
                 if ((initialLocation == null || initialLocation?.path == "/")) {
                   PreferenceStorage.getInstance()
                       .readInt(key: 'lastHouseholdId')

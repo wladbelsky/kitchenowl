@@ -38,6 +38,9 @@ KitchenOwl is configured through environment variables on the backend container 
 `KITCHENOWL_MCP_ENABLED` — default: `false`
 :   Enable the Model Context Protocol (MCP) server at `/mcp`. See [MCP Server](../reference/MCP.md).
 
+`MCP_OAUTH_ALLOWED_REDIRECT_HOSTS` — default: `claude.ai,claude.com`
+:   Comma-separated hosts of the MCP clients that may connect with OAuth, i.e. the hosts users are sent back to after signing in. Clients running on the user's own device (loopback) are always allowed. `*` allows every host.
+
 ## Registration & Authentication
 
 `OPEN_REGISTRATION` — default: `false`

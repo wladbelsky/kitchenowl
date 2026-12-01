@@ -36,6 +36,8 @@ class Token(Model):
         nullable=False,
         index=True,
     )
+    # Set on tokens issued to an OAuth client (see controller/oauth)
+    oauth_client_id: Mapped[Optional[str]] = db.Column(db.String(), nullable=True)
 
     created_tokens: Mapped[List["Token"]] = cast(
         Mapped[List["Token"]],
@@ -157,7 +159,11 @@ class Token(Model):
 
     @classmethod
     def create_refresh_token(
-        cls, user: User, device: str | None = None, oldRefreshToken: Self | None = None
+        cls,
+        user: User,
+        device: str | None = None,
+        oldRefreshToken: Self | None = None,
+        oauth_client_id: str | None = None,
     ) -> Tuple[str, Self]:
         assert device or oldRefreshToken
         if oldRefreshToken and oldRefreshToken.type != "refresh":
@@ -206,6 +212,9 @@ class Token(Model):
         model.type = "refresh"
         model.name = device or (oldRefreshToken.name if oldRefreshToken else "Unknown")
         model.user = user
+        model.oauth_client_id = (
+            oldRefreshToken.oauth_client_id if oldRefreshToken else oauth_client_id
+        )
         if oldRefreshToken:
             oldRefreshToken.delete_created_access_tokens(commit=False)
             model.refresh_token = oldRefreshToken

@@ -51,6 +51,9 @@ app.register_blueprint(apiv1, url_prefix="/api")
 mcp_enabled = os.getenv("KITCHENOWL_MCP_ENABLED", "False").lower() == "true"
 if mcp_enabled or app.config.get("TESTING", False):
     app.register_blueprint(api.mcp, url_prefix="/mcp")
+    # OAuth exists for MCP clients, which cannot be handed a token
+    app.register_blueprint(api.oauth, url_prefix="/api/oauth")
+    app.register_blueprint(api.oauthWellKnown, url_prefix="/.well-known")
 
 
 with app.test_request_context():

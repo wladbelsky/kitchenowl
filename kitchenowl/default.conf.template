@@ -27,6 +27,11 @@ server {
         uwsgi_pass ${BACK_URL};
         client_max_body_size 32M;
     }
+    # OAuth discovery for MCP clients
+    location /.well-known/oauth- {
+        include uwsgi_params;
+        uwsgi_pass ${BACK_URL};
+    }
     location /mcp {
         include uwsgi_params;
         proxy_buffering off;
