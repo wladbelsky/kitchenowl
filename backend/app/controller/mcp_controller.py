@@ -3,16 +3,20 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable
+from functools import wraps
 from dataclasses import dataclass, field
 from datetime import datetime
 from queue import Empty, Queue
 from typing import Any
 
 from flask import Blueprint, Response, jsonify, request, url_for
-from flask_jwt_extended import current_user, jwt_required
+from flask_jwt_extended import current_user, verify_jwt_in_request
+from flask_jwt_extended.exceptions import JWTExtendedException
+from jwt.exceptions import PyJWTError
 
 from app import db
 from app.config import BACKEND_VERSION
+from app.controller.oauth.urls import resource_metadata_url
 from app.errors import NotFoundRequest
 from app.models import (
     Expense,
@@ -1127,12 +1131,32 @@ def _rpc_error(id_value: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": id_value, "error": {"code": code, "message": message}}
 
 
+def mcp_auth_required(fn: Callable[..., Any]) -> Callable[..., Any]:
+    # Like jwt_required, but the 401 tells MCP clients where to find the OAuth
+    # server, which is how they start their sign-in flow.
+    @wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            verify_jwt_in_request()
+        except (JWTExtendedException, PyJWTError) as e:
+            challenge = f'Bearer resource_metadata="{resource_metadata_url()}"'
+            if request.headers.get("Authorization"):
+                challenge += ', error="invalid_token"'
+            response = jsonify({"msg": str(e)})
+            response.status_code = 401
+            response.headers["WWW-Authenticate"] = challenge
+            return response
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
 # Streamable HTTP. Stateless: no session id is issued, so this transport keeps
 # working across multiple uWSGI workers.
 
 
 @mcp.route("", methods=["POST"])
-@jwt_required()
+@mcp_auth_required
 def mcp_post():
     response = _dispatch(request.get_json(silent=True))
     if response is None:
@@ -1141,7 +1165,7 @@ def mcp_post():
 
 
 @mcp.route("", methods=["GET", "DELETE"])
-@jwt_required()
+@mcp_auth_required
 def mcp_stream_unsupported():
     # Nothing to push outside a request and no session to tear down; the spec
     # allows 405 for both.
@@ -1163,7 +1187,7 @@ _sse_sessions: dict[str, _SseSession] = {}
 
 
 @mcp.route("/sse", methods=["GET"])
-@jwt_required()
+@mcp_auth_required
 def mcp_sse():
     session = _SseSession(user_id=current_user.id)
     _sse_sessions[session.id] = session
@@ -1199,7 +1223,7 @@ def mcp_sse():
 
 @mcp.route("/messages", methods=["POST"])
 @mcp.route("/messages/<session_id>", methods=["POST"])
-@jwt_required()
+@mcp_auth_required
 def mcp_messages(session_id: str | None = None):
     session_id = session_id or request.args.get("session_id")
     session = _sse_sessions.get(session_id) if session_id else None

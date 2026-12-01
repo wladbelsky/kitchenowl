@@ -19,6 +19,7 @@ if TYPE_CHECKING:
         File,
         OIDCLink,
         OIDCRequest,
+        OAuthCode,
         Report,
     )
     from app.helpers.db_model_base import DbModelBase
@@ -126,6 +127,14 @@ class User(Model):
         Mapped[List["OIDCRequest"]],
         db.relationship(
             "OIDCRequest",
+            back_populates="user",
+            cascade="all, delete-orphan",
+        ),
+    )
+    oauth_codes: Mapped[List["OAuthCode"]] = cast(
+        Mapped[List["OAuthCode"]],
+        db.relationship(
+            "OAuthCode",
             back_populates="user",
             cascade="all, delete-orphan",
         ),

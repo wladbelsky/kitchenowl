@@ -335,6 +335,23 @@
   "@noTags": {},
   "@none": {},
   "@now": {},
+  "@oauthAllow": {},
+  "@oauthConnectInvalid": {},
+  "@oauthConnectMessage": {
+    "placeholders": {
+      "client": {
+        "type": "String"
+      }
+    }
+  },
+  "@oauthConnectRedirect": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "@oauthConnectTitle": {},
   "@offlineMessage": {},
   "@okay": {},
   "@onboardingLoading": {},
@@ -810,6 +827,11 @@
   "noTags": "No tags",
   "none": "None",
   "now": "Now",
+  "oauthAllow": "Allow",
+  "oauthConnectInvalid": "This connection request is not valid. Go back to the app you came from and try again.",
+  "oauthConnectMessage": "{client} wants to access your account: your households with their shopping lists, recipes, meal plans and expenses.",
+  "oauthConnectRedirect": "Afterwards you will be sent back to {host}.",
+  "oauthConnectTitle": "Connect to KitchenOwl",
   "offlineMessage": "You're offline",
   "okay": "Okay",
   "onboardingLoading": "Importing language, this could take a while. Please be patient :)",

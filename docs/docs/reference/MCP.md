@@ -21,7 +21,33 @@ The server is then reachable at `https://<your-kitchenowl-instance>/mcp`. If you
 
 ## Authentication
 
-The MCP server authenticates requests with a regular KitchenOwl JWT access token, exactly like the [REST API](./API.md). Obtain a token by logging in:
+There are two ways to authenticate: clients that support it sign in on their own with OAuth, all others are given a token.
+
+### OAuth
+
+KitchenOwl is an OAuth 2.1 authorization server for its MCP endpoint, so clients like Claude (claude.ai, the desktop and mobile apps, Claude Code) only need the URL of the MCP server:
+
+```
+https://your-kitchenowl.example.org/mcp
+```
+
+The client registers itself and opens KitchenOwl in your browser. Sign in the way you always do (OIDC works as well) and allow the connection.
+
+Afterwards the connection is listed as `MCP: <client name>` under *Profile → Sessions* in the KitchenOwl app. Log it out there to end it.
+
+A few things to know when you host KitchenOwl:
+
+- Signing in happens in the KitchenOwl web app, so it has to be served on the same address as the backend. That is the case for the all-in-one image and for the `tombursch/kitchenowl-web` container.
+- Set [`FRONT_URL`](../self-hosting/advanced.md) to the public URL of your instance. It is the address clients are told to use. Without it KitchenOwl uses the host of the request, which is wrong behind a reverse proxy that terminates TLS and does not send `X-Forwarded-Proto`.
+- Hosted clients such as claude.ai connect from the internet, so your instance has to be reachable publicly over HTTPS.
+- By default, only clients on `claude.ai`, `claude.com` and on your own device (loopback, e.g. Claude Code or MCP Inspector) may connect. Allow others with `MCP_OAUTH_ALLOWED_REDIRECT_HOSTS`.
+- If you use your own web server instead of the `tombursch/kitchenowl-web` container, it has to forward `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource` to the backend, like `/api` and `/mcp`.
+
+The implementation supports dynamic client registration (RFC 7591), client ID metadata documents, PKCE (`S256` is required), refresh token rotation and token revocation (RFC 7009). Discovery works through RFC 9728 and RFC 8414 metadata.
+
+### Bearer token
+
+The MCP server also accepts a regular KitchenOwl JWT access token, exactly like the [REST API](./API.md). Obtain a token by logging in:
 
 ```bash
 curl -s -X POST https://your-kitchenowl.example.org/api/auth \
